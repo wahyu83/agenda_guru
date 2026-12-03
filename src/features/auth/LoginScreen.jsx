@@ -126,6 +126,9 @@ const LoginScreen = () => {
           </button>
         </form>
 
+        <p style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+          Created by "WA-13@Netura"
+        </p>
       </div>
     </div>
   );

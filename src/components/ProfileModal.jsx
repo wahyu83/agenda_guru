@@ -114,6 +114,10 @@ const ProfileModal = ({ user, onClose }) => {
             Keluar (Logout)
           </button>
         </div>
+
+        <p style={{ textAlign: 'center', marginTop: '1rem', fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+          Created by "WA-13@Netura"
+        </p>
       </div>
     </div>
   );
