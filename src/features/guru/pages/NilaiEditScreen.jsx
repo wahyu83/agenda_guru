@@ -88,7 +88,7 @@ const NilaiEditScreen = () => {
     try {
       await updateNilaiBatch(pengampuId, dataNilai);
       alert('Nilai berhasil disimpan!');
-      navigate('/guru/riwayat');
+      navigate('/guru/riwayat?tab=nilai');
     } catch (error) {
       console.error(error);
       alert('Gagal menyimpan nilai.');

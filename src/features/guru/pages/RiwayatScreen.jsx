@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppStore } from '../../../lib/store';
 import { JENIS_OPTIONS, JENIS_ABBR, JENIS_COLOR, jenisLabel, bobotForMapel, hitungNilaiAkhir } from '../../../lib/nilai';
 import { Book, CheckCircle, Clock, Download, FileText, FileSpreadsheet, Edit, Trash2, X, BarChart3, Users } from 'lucide-react';
@@ -10,7 +10,12 @@ import autoTable from 'jspdf-autotable';
 const RiwayatScreen = () => {
   const navigate = useNavigate();
   const { user, riwayatGuru, settings, bobotNilai, fetchRiwayatGuru, updateAgenda, deleteAgenda, deleteAbsensi, updateNilai, deleteNilai, fetchRiwayatNilai, fetchBobotNilai } = useAppStore();
-  const [activeTab, setActiveTab] = useState('agenda');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const activeTab = ['agenda', 'absensi', 'nilai'].includes(tabParam) ? tabParam : 'agenda';
+  const handleTabChange = (tab) => {
+    setSearchParams({ tab }, { replace: true });
+  };
   
   // Modal Edit Agenda State
   const [showEditAgenda, setShowEditAgenda] = useState(false);
@@ -458,7 +463,7 @@ const RiwayatScreen = () => {
 
       <div style={{ display: 'flex', borderBottom: '1px solid var(--border-color)', marginBottom: '0.5rem' }}>
         {['agenda', 'absensi', 'nilai'].map(tab => (
-          <button key={tab} onClick={() => setActiveTab(tab)}
+          <button key={tab} onClick={() => handleTabChange(tab)}
             style={{ flex: 1, padding: '0.75rem', border: 'none', background: 'none', borderBottom: activeTab === tab ? '2px solid var(--primary)' : '2px solid transparent', color: activeTab === tab ? 'var(--primary)' : 'var(--text-muted)', fontWeight: activeTab === tab ? '600' : '500', fontSize: '0.8125rem' }}
           >
             {tab === 'agenda' ? 'Jurnal Agenda' : tab === 'absensi' ? 'Riwayat Absensi' : 'Nilai'}
