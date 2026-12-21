@@ -145,6 +145,7 @@ const GuruScreen = () => {
                 <option value="guru_piket">Guru Piket</option>
                 <option value="guru_bk">Guru BK</option>
                 <option value="petugas_absensi">Petugas Absensi</option>
+                <option value="kepala_sekolah">Kepala Sekolah (Approver SK-KBM)</option>
               </select>
             </div>
             <div className="md:col-span-2 flex gap-2 justify-end mt-2">

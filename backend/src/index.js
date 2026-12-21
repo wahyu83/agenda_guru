@@ -22,6 +22,7 @@ const izinRoutes = require('./routes/izin');
 const bkRoutes = require('./routes/bk');
 const absensiHarianRoutes = require('./routes/absensiHarian');
 const pushRoutes = require('./routes/push');
+const skKbmRoutes = require('./modules/sk-kbm');
 const { startReminderScheduler } = require('./services/reminder');
 
 app.use('/api/auth', authRoutes);
@@ -32,6 +33,7 @@ app.use('/api/izin', izinRoutes);
 app.use('/api/bk', bkRoutes);
 app.use('/api/absensi-harian', absensiHarianRoutes);
 app.use('/api/push', pushRoutes);
+app.use('/api/sk-kbm', skKbmRoutes);
 
 app.get('/', (req, res) => {
   res.send('Agenda guru SMKN 1 Arahan API is running');

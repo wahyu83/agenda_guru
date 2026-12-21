@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Calendar, Users, BookOpen, GraduationCap, FileText, LogOut, Clock, Settings, DatabaseBackup, QrCode } from 'lucide-react';
+import { LayoutDashboard, Calendar, Users, BookOpen, GraduationCap, FileText, LogOut, Clock, Settings, DatabaseBackup, QrCode, FileSignature, Archive } from 'lucide-react';
 import { useAppStore } from '../../lib/store';
 import ProfileModal from '../../components/ProfileModal';
 
@@ -29,20 +29,25 @@ const AdminLayout = () => {
     navigate('/login', { replace: true });
   };
 
-  const navItems = [
-    { name: 'Dashboard', path: '/admin', icon: <LayoutDashboard size={20} />, exact: true },
-    { name: 'Tahun Pelajaran', path: '/admin/tahun-pelajaran', icon: <Calendar size={20} /> },
-    { name: 'Data Guru', path: '/admin/guru', icon: <Users size={20} /> },
-    { name: 'Mata Pelajaran', path: '/admin/mapel', icon: <BookOpen size={20} /> },
-    { name: 'Data Kelas', path: '/admin/kelas', icon: <LayoutDashboard size={20} /> },
-    { name: 'Data Siswa', path: '/admin/siswa', icon: <GraduationCap size={20} /> },
-    { name: 'Absensi QR', path: '/admin/absensi-qr', icon: <QrCode size={20} /> },
-    { name: 'Laporan Absensi', path: '/admin/laporan-absensi', icon: <FileText size={20} /> },
-    { name: 'Laporan', path: '/admin/laporan', icon: <FileText size={20} /> },
-    { name: 'Jam Pelajaran', path: '/admin/jam-pelajaran', icon: <Clock size={20} /> },
-    { name: 'Pengaturan Sekolah', path: '/admin/settings', icon: <Settings size={20} /> },
-    { name: 'Backup Database', path: '/admin/backup', icon: <DatabaseBackup size={20} /> },
+  const allNavItems = [
+    { name: 'Dashboard', path: '/admin', icon: <LayoutDashboard size={20} />, exact: true, adminOnly: true },
+    { name: 'Tahun Pelajaran', path: '/admin/tahun-pelajaran', icon: <Calendar size={20} />, adminOnly: true },
+    { name: 'Data Guru', path: '/admin/guru', icon: <Users size={20} />, adminOnly: true },
+    { name: 'Mata Pelajaran', path: '/admin/mapel', icon: <BookOpen size={20} />, adminOnly: true },
+    { name: 'Data Kelas', path: '/admin/kelas', icon: <LayoutDashboard size={20} />, adminOnly: true },
+    { name: 'Data Siswa', path: '/admin/siswa', icon: <GraduationCap size={20} />, adminOnly: true },
+    { name: 'Absensi QR', path: '/admin/absensi-qr', icon: <QrCode size={20} />, adminOnly: true },
+    { name: 'Laporan Absensi', path: '/admin/laporan-absensi', icon: <FileText size={20} />, adminOnly: true },
+    { name: 'Laporan', path: '/admin/laporan', icon: <FileText size={20} />, adminOnly: true },
+    { name: 'SK-KBM', path: '/admin/sk-kbm', icon: <FileSignature size={20} />, exact: true },
+    { name: 'Arsip SK', path: '/admin/sk-kbm/arsip', icon: <Archive size={20} /> },
+    { name: 'Konfigurasi SK', path: '/admin/sk-kbm/config', icon: <Settings size={20} />, adminOnly: true },
+    { name: 'Jam Pelajaran', path: '/admin/jam-pelajaran', icon: <Clock size={20} />, adminOnly: true },
+    { name: 'Pengaturan Sekolah', path: '/admin/settings', icon: <Settings size={20} />, adminOnly: true },
+    { name: 'Backup Database', path: '/admin/backup', icon: <DatabaseBackup size={20} />, adminOnly: true },
   ];
+  const isAdmin = user?.role === 'admin';
+  const navItems = allNavItems.filter((item) => isAdmin || !item.adminOnly);
 
   return (
     <div className="admin-layout bg-gray-50">

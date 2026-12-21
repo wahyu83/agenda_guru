@@ -1,15 +1,16 @@
 #!/bin/bash
+ROOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 echo "=== Starting Agenda Guru ==="
 
 # Start backend
-cd "$(dirname "$0")/backend"
+cd "$ROOT_DIR/backend"
 echo "Starting backend on port 3000..."
 node src/index.js &
 BEPID=$!
 sleep 2
 
 # Start frontend
-cd "$(dirname "$0")"
+cd "$ROOT_DIR"
 echo "Starting frontend on port 5173..."
 npx vite --port 5173 --host &
 FEPID=$!

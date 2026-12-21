@@ -22,6 +22,12 @@ import SettingsScreen from './features/admin/pages/SettingsScreen';
 import BackupScreen from './features/admin/pages/BackupScreen';
 import AbsensiQrScreen from './features/admin/pages/AbsensiQrScreen';
 
+// SK-KBM
+import SkKbmListScreen from './features/sk-kbm/SkKbmListScreen';
+import SkKbmDetailScreen from './features/sk-kbm/SkKbmDetailScreen';
+import SkKbmArsipScreen from './features/sk-kbm/SkKbmArsipScreen';
+import SkKbmConfigScreen from './features/sk-kbm/SkKbmConfigScreen';
+
 // Absensi mandiri (publik)
 import ScanAbsen from './features/absensi/ScanAbsen';
 import AbsensiLayout from './features/absensi/AbsensiLayout';
@@ -93,6 +99,10 @@ function App() {
           <Route path="backup" element={<BackupScreen />} />
           <Route path="absensi-qr" element={<AbsensiQrScreen />} />
           <Route path="laporan-absensi" element={<LaporanAbsensi />} />
+          <Route path="sk-kbm" element={<SkKbmListScreen />} />
+          <Route path="sk-kbm/arsip" element={<SkKbmArsipScreen />} />
+          <Route path="sk-kbm/config" element={<SkKbmConfigScreen />} />
+          <Route path="sk-kbm/:id" element={<SkKbmDetailScreen />} />
         </Route>
 
         {/* Guru Routes */}

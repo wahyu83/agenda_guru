@@ -25,6 +25,11 @@ model User {
   bkBimbingan BkBimbingan[]     @relation("BkBimbinganKonselor")
   bobotNilai  BobotNilai[]
   pushSubscriptions PushSubscription[]
+  skKbmCreated      SkKbm[]             @relation("SkKbmCreatedBy")
+  skKbmApproved     SkKbm[]             @relation("SkKbmApprovedBy")
+  skKbmItems        SkKbmItem[]         @relation("SkKbmItemTeacher")
+  skKbmApprovals    SkKbmApprovalLog[]  @relation("SkKbmApprovalActor")
+  skKbmAudits       SkKbmAuditLog[]     @relation("SkKbmAuditActor")
 }
 
 model TahunPelajaran {
@@ -33,6 +38,7 @@ model TahunPelajaran {
   semester String
   isActive Boolean @default(false)
   kelas    Kelas[]
+  skKbm    SkKbm[]
 }
 
 model MataPelajaran {
@@ -40,6 +46,7 @@ model MataPelajaran {
   nama       String
   pengampu   Pengampu[]
   bobotNilai BobotNilai[]
+  skKbmItems SkKbmItem[]
 }
 
 model Kelas {
@@ -53,6 +60,7 @@ model Kelas {
   waliKelas        User?              @relation("WaliKelas", fields: [waliKelasId], references: [id])
   izin             PermohonanIzin[]
   bkBimbingan      BkBimbingan[]
+  skKbmItems       SkKbmItem[]
 }
 
 model Siswa {
@@ -310,4 +318,136 @@ model PushSubscription {
   auth      String
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ================= SK-KBM MODULE =================
+
+model SkKbmConfig {
+  id                       Int      @id @default(1)
+  numberFormat             String   @default("{seq}/{kode_unit}/SK-KBM/{semester}/{tahun}")
+  unitCode                 String   @default("SMKN1-ARAHAN")
+  maxTeachingHours         Int      @default(24)
+  blockOnExceed            Boolean  @default(false)
+  defaultSignatoryJabatan  String   @default("Kepala Sekolah")
+  defaultSignatoryNama     String?
+  defaultSignatoryNip      String?
+  requireDifferentApprover Boolean  @default(true)
+  updatedAt                DateTime @updatedAt
+}
+
+model SkKbmTemplate {
+  id        Int      @id @default(autoincrement())
+  schoolId  String   @default("default")
+  name      String
+  html      String?  @db.Text
+  pdfConfig Json?
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  skKbm     SkKbm[]
+}
+
+model SkKbmNumberSequence {
+  id               Int      @id @default(autoincrement())
+  scopeKey         String   @unique
+  schoolId         String   @default("default")
+  tahunPelajaranId Int?
+  semester         String?
+  prefix           String   @default("SK-KBM")
+  lastNumber       Int      @default(0)
+  resetPolicy      String   @default("PER_SEMESTER")
+  updatedAt        DateTime @updatedAt
+}
+
+model SkKbm {
+  id                Int                @id @default(autoincrement())
+  schoolId          String             @default("default")
+  tahunPelajaranId  Int?
+  tahunPelajaran    TahunPelajaran?    @relation(fields: [tahunPelajaranId], references: [id], onDelete: SetNull)
+  semester          String?
+  academicYear      String?
+  number            String?
+  decreeDate        DateTime?          @db.Date
+  effectiveDate     DateTime?          @db.Date
+  status            String             @default("DRAFT")
+  notes             String?            @db.Text
+  signatorySnapshot Json?
+  templateId        Int?
+  template          SkKbmTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  version           Int                @default(1)
+  parentId          Int?
+  parent            SkKbm?             @relation("SkKbmVersion", fields: [parentId], references: [id], onDelete: SetNull)
+  revisions         SkKbm[]            @relation("SkKbmVersion")
+  supersededById    Int?
+  supersededBy      SkKbm?             @relation("SkKbmSupersede", fields: [supersededById], references: [id], onDelete: SetNull)
+  supersededSk      SkKbm[]            @relation("SkKbmSupersede")
+  createdById       Int?
+  createdBy         User?              @relation("SkKbmCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  submittedAt       DateTime?
+  approvedById      Int?
+  approvedBy        User?              @relation("SkKbmApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt        DateTime?
+  finalizedAt       DateTime?
+  pdfPath           String?
+  snapshot          Json?
+  items             SkKbmItem[]
+  approvalLogs      SkKbmApprovalLog[]
+  auditLogs         SkKbmAuditLog[]
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@unique([schoolId, number])
+  @@index([tahunPelajaranId, semester, status])
+}
+
+model SkKbmItem {
+  id              Int              @id @default(autoincrement())
+  skKbmId         Int
+  skKbm           SkKbm            @relation(fields: [skKbmId], references: [id], onDelete: Cascade)
+  teacherId       Int?
+  teacher         User?            @relation("SkKbmItemTeacher", fields: [teacherId], references: [id], onDelete: SetNull)
+  teacherSnapshot Json?
+  subjectId       Int?
+  subject         MataPelajaran?   @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  subjectSnapshot Json?
+  rombelId        Int?
+  rombel          Kelas?           @relation(fields: [rombelId], references: [id], onDelete: SetNull)
+  rombelSnapshot  Json?
+  teachingHours   Int              @default(0)
+  assignmentType  String           @default("Mengajar")
+  notes           String?
+  sortOrder       Int              @default(0)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@index([skKbmId])
+}
+
+model SkKbmApprovalLog {
+  id        Int      @id @default(autoincrement())
+  skKbmId   Int
+  skKbm     SkKbm   @relation(fields: [skKbmId], references: [id], onDelete: Cascade)
+  action    String
+  actorId   Int?
+  actor     User?    @relation("SkKbmApprovalActor", fields: [actorId], references: [id], onDelete: SetNull)
+  comment   String?  @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([skKbmId])
+}
+
+model SkKbmAuditLog {
+  id         Int      @id @default(autoincrement())
+  skKbmId    Int?
+  skKbm      SkKbm?   @relation(fields: [skKbmId], references: [id], onDelete: SetNull)
+  entityId   Int?
+  actorId    Int?
+  actor      User?    @relation("SkKbmAuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  beforeData Json?
+  afterData  Json?
+  createdAt  DateTime @default(now())
+
+  @@index([skKbmId])
+  @@index([action, createdAt])
 }

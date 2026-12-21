@@ -20,6 +20,8 @@ const LoginScreen = () => {
     if (user) {
       if (user.role === 'admin') {
         navigate('/admin', { replace: true });
+      } else if (user.role === 'kepala_sekolah') {
+        navigate('/admin/sk-kbm', { replace: true });
       } else if (user.role === 'guru_piket') {
         navigate('/piket', { replace: true });
       } else if (user.role === 'guru_bk') {
@@ -59,6 +61,8 @@ const LoginScreen = () => {
 
       if (data.role === 'admin') {
         navigate('/admin');
+      } else if (data.role === 'kepala_sekolah') {
+        navigate('/admin/sk-kbm');
       } else if (data.role === 'guru_piket') {
         navigate('/piket');
       } else if (data.role === 'guru_bk') {
