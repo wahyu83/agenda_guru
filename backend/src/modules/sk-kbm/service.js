@@ -137,10 +137,127 @@ function buildTeacherSummary(items, maxHours) {
     .sort((a, b) => String(a.nama).localeCompare(String(b.nama), 'id', { sensitivity: 'base' }));
 }
 
+function sortByNama(a, b) {
+  return String(a.nama).localeCompare(String(b.nama), 'id', { sensitivity: 'base' });
+}
+
+function buildClassSummary(items) {
+  const map = new Map();
+  for (const item of items || []) {
+    const rombel = item.rombelSnapshot || {};
+    const key = item.rombelId != null ? `id-${item.rombelId}` : `snap-${rombel.nama || item.id}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        rombelId: item.rombelId ?? null,
+        nama: rombel.nama || '-',
+        totalHours: 0,
+        subjects: new Map(),
+        teachers: new Map()
+      });
+    }
+    const group = map.get(key);
+    const hours = item.teachingHours || 0;
+    group.totalHours += hours;
+    const subjectName = item.subjectSnapshot?.nama || '-';
+    group.subjects.set(subjectName, (group.subjects.get(subjectName) || 0) + hours);
+    const teacherName = item.teacherSnapshot?.nama || '-';
+    group.teachers.set(teacherName, (group.teachers.get(teacherName) || 0) + hours);
+  }
+  return [...map.values()].map((g) => ({
+    rombelId: g.rombelId,
+    nama: g.nama,
+    totalHours: g.totalHours,
+    subjectCount: g.subjects.size,
+    teacherCount: g.teachers.size,
+    subjects: [...g.subjects.entries()]
+      .map(([nama, totalHours]) => ({ nama, totalHours }))
+      .sort(sortByNama),
+    teachers: [...g.teachers.entries()]
+      .map(([nama, totalHours]) => ({ nama, totalHours }))
+      .sort(sortByNama)
+  })).sort(sortByNama);
+}
+
+function buildSubjectSummary(items) {
+  const map = new Map();
+  for (const item of items || []) {
+    const subject = item.subjectSnapshot || {};
+    const key = item.subjectId != null ? `id-${item.subjectId}` : `snap-${subject.nama || item.id}`;
+    if (!map.has(key)) {
+      map.set(key, {
+        subjectId: item.subjectId ?? null,
+        nama: subject.nama || '-',
+        totalHours: 0,
+        classes: new Set(),
+        teachers: new Set(),
+        items: 0
+      });
+    }
+    const group = map.get(key);
+    group.totalHours += item.teachingHours || 0;
+    group.classes.add(item.rombelSnapshot?.nama || '-');
+    group.teachers.add(item.teacherSnapshot?.nama || '-');
+    group.items += 1;
+  }
+  return [...map.values()].map((g) => ({
+    subjectId: g.subjectId,
+    nama: g.nama,
+    totalHours: g.totalHours,
+    classCount: g.classes.size,
+    teacherCount: g.teachers.size,
+    itemCount: g.items
+  })).sort(sortByNama);
+}
+
+function buildAssignmentSummary(items) {
+  const map = new Map();
+  for (const item of items || []) {
+    const type = item.assignmentType || 'Mengajar';
+    if (!map.has(type)) map.set(type, { type, count: 0, totalHours: 0 });
+    const group = map.get(type);
+    group.count += 1;
+    group.totalHours += item.teachingHours || 0;
+  }
+  return [...map.values()].sort((a, b) => b.totalHours - a.totalHours || a.type.localeCompare(b.type, 'id', { sensitivity: 'base' }));
+}
+
+function buildRecap(items, teacherSummary, classSummary, subjectSummary, assignmentSummary) {
+  const totalHours = (items || []).reduce((sum, it) => sum + (it.teachingHours || 0), 0);
+  const mengajarHours = (items || [])
+    .filter((it) => String(it.assignmentType || 'Mengajar').toLowerCase() === 'mengajar')
+    .reduce((sum, it) => sum + (it.teachingHours || 0), 0);
+  return {
+    totalItems: (items || []).length,
+    totalHours,
+    mengajarHours,
+    nonTeachingHours: totalHours - mengajarHours,
+    teacherCount: teacherSummary.length,
+    classCount: classSummary.length,
+    subjectCount: subjectSummary.length,
+    assignmentTypeCount: assignmentSummary.length
+  };
+}
+
 function buildWarnings(teacherSummary) {
   return teacherSummary
     .filter((t) => t.exceeds)
     .map((t) => `${t.nama} memiliki total ${t.totalHours} JP (melebihi batas)`);
+}
+
+function buildSummaries(items, maxHours) {
+  const teacherSummary = buildTeacherSummary(items, maxHours);
+  const classSummary = buildClassSummary(items);
+  const subjectSummary = buildSubjectSummary(items);
+  const assignmentSummary = buildAssignmentSummary(items);
+  const recap = buildRecap(items, teacherSummary, classSummary, subjectSummary, assignmentSummary);
+  return {
+    teacherSummary,
+    classSummary,
+    subjectSummary,
+    assignmentSummary,
+    recap,
+    warnings: buildWarnings(teacherSummary)
+  };
 }
 
 async function getSchoolProfile() {
@@ -202,9 +319,6 @@ async function prepareItems(sk, payloads, existingItems, excludeItemId) {
     if (!subject) throw new AppError(400, `Item ke-${i + 1}: mata pelajaran tidak ditemukan`);
     const rombel = rombelMap.get(rombelId);
     if (!rombel) throw new AppError(400, `Item ke-${i + 1}: rombel/kelas tidak ditemukan`);
-    if (sk.tahunPelajaranId && rombel.tahunPelajaranId !== sk.tahunPelajaranId) {
-      throw new AppError(400, `Item ke-${i + 1}: kelas ${rombel.nama} tidak sesuai dengan tahun pelajaran SK`);
-    }
 
     const assignmentType = String(p.assignmentType || 'Mengajar').trim() || 'Mengajar';
     if (assignmentType.length > 60) throw new AppError(400, `Item ke-${i + 1}: jenis penugasan terlalu panjang`);
@@ -274,9 +388,6 @@ async function revalidateExistingItems(sk) {
     }
     if (!subject) throw new AppError(400, `Data mata pelajaran pada item penugasan tidak ditemukan`);
     if (!rombel) throw new AppError(400, `Data rombel/kelas pada item penugasan tidak ditemukan`);
-    if (sk.tahunPelajaranId && rombel.tahunPelajaranId !== sk.tahunPelajaranId) {
-      throw new AppError(400, `Kelas ${rombel.nama} tidak sesuai dengan tahun pelajaran SK`);
-    }
     const key = [p.teacherId, p.subjectId, p.rombelId, String(p.assignmentType || '').toLowerCase()].join('|');
     if (seen.has(key)) throw new AppError(409, 'Terdapat item penugasan yang duplikat');
     seen.add(key);
@@ -377,15 +488,32 @@ async function getSkKbmDetail(user, rawId) {
   const config = await getConfig();
   const usesSnapshot = ['FINAL', 'SUPERSEDED'].includes(sk.status) && sk.snapshot;
   const summarySource = usesSnapshot ? (sk.snapshot.items || []) : sk.items;
-  const teacherSummary = usesSnapshot
-    ? (sk.snapshot.teacherSummary || buildTeacherSummary(summarySource, config.maxTeachingHours))
-    : buildTeacherSummary(summarySource, config.maxTeachingHours);
+  const liveSummaries = buildSummaries(summarySource, config.maxTeachingHours);
+  const teacherSummary = usesSnapshot && sk.snapshot.teacherSummary
+    ? sk.snapshot.teacherSummary
+    : liveSummaries.teacherSummary;
+  const classSummary = usesSnapshot && sk.snapshot.classSummary
+    ? sk.snapshot.classSummary
+    : liveSummaries.classSummary;
+  const subjectSummary = usesSnapshot && sk.snapshot.subjectSummary
+    ? sk.snapshot.subjectSummary
+    : liveSummaries.subjectSummary;
+  const assignmentSummary = usesSnapshot && sk.snapshot.assignmentSummary
+    ? sk.snapshot.assignmentSummary
+    : liveSummaries.assignmentSummary;
+  const recap = usesSnapshot && sk.snapshot.recap
+    ? sk.snapshot.recap
+    : buildRecap(summarySource, teacherSummary, classSummary, subjectSummary, assignmentSummary);
   const warnings = buildWarnings(teacherSummary);
   const docNumber = sk.number || await previewNumber(sk, config);
 
   return {
     ...sk,
     teacherSummary,
+    classSummary,
+    subjectSummary,
+    assignmentSummary,
+    recap,
     warnings,
     previewNumber: docNumber,
     maxTeachingHours: config.maxTeachingHours,
@@ -457,14 +585,6 @@ async function updateSkKbm(user, rawId, body) {
     const tp = await prisma.tahunPelajaran.findUnique({ where: { id: tpId } });
     if (!tp) throw new AppError(400, 'Tahun pelajaran tidak ditemukan');
     if (tpId !== sk.tahunPelajaranId) {
-      const rombelIds = sk.items.map((it) => it.rombelId).filter((v) => v != null);
-      if (rombelIds.length) {
-        const rombels = await prisma.kelas.findMany({ where: { id: { in: [...new Set(rombelIds)] } } });
-        const mismatched = rombels.filter((k) => k.tahunPelajaranId !== tpId);
-        if (mismatched.length) {
-          throw new AppError(400, `Tahun pelajaran tidak dapat diubah: kelas ${mismatched.map((k) => k.nama).join(', ')} tidak sesuai`);
-        }
-      }
       data.tahunPelajaranId = tp.id;
       data.academicYear = extractAcademicYear(tp.nama);
       if (body.semester === undefined) data.semester = tp.semester;
@@ -816,7 +936,8 @@ async function finalizeSkKbm(user, rawId) {
         notes: it.notes,
         sortOrder: it.sortOrder
       }));
-      const teacherSummary = buildTeacherSummary(itemSnapshots, config.maxTeachingHours);
+      const summaries = buildSummaries(itemSnapshots, config.maxTeachingHours);
+      const { teacherSummary, classSummary, subjectSummary, assignmentSummary, recap } = summaries;
       const signatorySnapshot = sk.signatorySnapshot || normalizeSignatory(null, config, null);
       const pdfConfig = sk.template?.pdfConfig || {};
       const finalizedAt = new Date();
@@ -834,6 +955,10 @@ async function finalizeSkKbm(user, rawId) {
         pdfConfig,
         items: itemSnapshots,
         teacherSummary,
+        classSummary,
+        subjectSummary,
+        assignmentSummary,
+        recap,
         maxTeachingHours: config.maxTeachingHours,
         finalizedAt: finalizedAt.toISOString()
       };
@@ -994,17 +1119,6 @@ async function cloneSkKbm(user, rawId, body = {}) {
     semester = String(body.semester).trim();
   }
 
-  // Keep only items whose rombel belongs to the target year
-  const rombelIds = [...new Set(source.items.map((it) => it.rombelId).filter((v) => v != null))];
-  const rombels = rombelIds.length
-    ? await prisma.kelas.findMany({ where: { id: { in: rombelIds } } })
-    : [];
-  const rombelMap = new Map(rombels.map((k) => [k.id, k]));
-  const itemsToCopy = source.items.filter((it) => {
-    const k = rombelMap.get(it.rombelId);
-    return k && k.tahunPelajaranId === tpId;
-  });
-
   const created = await prisma.$transaction(async (tx) => {
     const draft = await tx.skKbm.create({
       data: {
@@ -1022,7 +1136,7 @@ async function cloneSkKbm(user, rawId, body = {}) {
         createdById: user.id
       }
     });
-    for (const it of itemsToCopy) {
+    for (const it of source.items) {
       await tx.skKbmItem.create({
         data: {
           skKbmId: draft.id,
@@ -1045,7 +1159,7 @@ async function cloneSkKbm(user, rawId, body = {}) {
       actorId: user.id,
       action: 'CLONE',
       beforeData: { sourceId: source.id },
-      afterData: { id: draft.id, copiedItems: itemsToCopy.length, skippedItems: source.items.length - itemsToCopy.length }
+      afterData: { id: draft.id, copiedItems: source.items.length, skippedItems: 0 }
     });
     return draft;
   });
@@ -1067,7 +1181,7 @@ function buildDocumentFromLive(sk, config, number) {
     notes: it.notes,
     sortOrder: it.sortOrder
   }));
-  const teacherSummary = buildTeacherSummary(normalizedItems, config.maxTeachingHours);
+  const summaries = buildSummaries(normalizedItems, config.maxTeachingHours);
   return {
     id: sk.id,
     number,
@@ -1081,7 +1195,11 @@ function buildDocumentFromLive(sk, config, number) {
     school: sk.school,
     signatory: sk.signatorySnapshot || {},
     items: normalizedItems,
-    teacherSummary,
+    teacherSummary: summaries.teacherSummary,
+    classSummary: summaries.classSummary,
+    subjectSummary: summaries.subjectSummary,
+    assignmentSummary: summaries.assignmentSummary,
+    recap: summaries.recap,
     maxTeachingHours: config.maxTeachingHours,
     pdfConfig: sk.template?.pdfConfig || {},
     finalizedAt: sk.finalizedAt
@@ -1116,6 +1234,8 @@ async function loadDocumentSource(user, rawId) {
   let docData;
   if (isFinal) {
     const snap = sk.snapshot;
+    const summaryItems = snap.items || [];
+    const liveSummaries = buildSummaries(summaryItems, config.maxTeachingHours);
     docData = {
       id: sk.id,
       number: snap.number || sk.number,
@@ -1128,8 +1248,12 @@ async function loadDocumentSource(user, rawId) {
       notes: snap.notes ?? sk.notes,
       school: snap.school || await getSchoolProfile(),
       signatory: snap.signatory || sk.signatorySnapshot || {},
-      items: snap.items || [],
-      teacherSummary: snap.teacherSummary || buildTeacherSummary(snap.items || [], config.maxTeachingHours),
+      items: summaryItems,
+      teacherSummary: snap.teacherSummary || liveSummaries.teacherSummary,
+      classSummary: snap.classSummary || liveSummaries.classSummary,
+      subjectSummary: snap.subjectSummary || liveSummaries.subjectSummary,
+      assignmentSummary: snap.assignmentSummary || liveSummaries.assignmentSummary,
+      recap: snap.recap || liveSummaries.recap,
       maxTeachingHours: snap.maxTeachingHours ?? config.maxTeachingHours,
       pdfConfig: snap.pdfConfig || sk.template?.pdfConfig || {},
       finalizedAt: snap.finalizedAt || sk.finalizedAt

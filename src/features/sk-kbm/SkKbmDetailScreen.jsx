@@ -2,11 +2,12 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft, Send, CheckCircle2, XCircle, Lock, FileText, Download, Printer,
-  ExternalLink, Pencil, Trash2, Plus, RefreshCw, Copy, RotateCcw, Save, X
+  ExternalLink, Pencil, Trash2, Plus, RefreshCw, Copy, RotateCcw, Save, X,
+  AlertTriangle
 } from 'lucide-react';
 import {
   skRequest, skDownloadPdf, skPdfUrl, formatDateTime, formatTanggal,
-  toDateInput, ASSIGNMENT_TYPES, SK_KBM_EDITABLE
+  toDateInput, ASSIGNMENT_TYPES, SK_KBM_EDITABLE, authHeaders
 } from '../../lib/skKbm';
 import SkKbmStatusBadge from './SkKbmStatusBadge';
 import SkKbmDocument from './SkKbmDocument';
@@ -75,10 +76,10 @@ const SkKbmDetailScreen = () => {
 
   useEffect(() => {
     Promise.all([
-      fetch('/api/admin/guru').then((r) => r.json()),
-      fetch('/api/admin/mapel').then((r) => r.json()),
-      fetch('/api/admin/kelas').then((r) => r.json()),
-      fetch('/api/admin/tahun-pelajaran').then((r) => r.json())
+      fetch('/api/admin/guru', { headers: authHeaders() }).then((r) => r.json()),
+      fetch('/api/admin/mapel', { headers: authHeaders() }).then((r) => r.json()),
+      fetch('/api/admin/kelas', { headers: authHeaders() }).then((r) => r.json()),
+      fetch('/api/admin/tahun-pelajaran', { headers: authHeaders() }).then((r) => r.json())
     ])
       .then(([guru, mapel, kelas, tp]) => {
         if (Array.isArray(guru)) setGuruList(guru);
@@ -92,9 +93,18 @@ const SkKbmDetailScreen = () => {
       .catch(() => {});
   }, []);
 
-  const kelasOptions = data?.tahunPelajaranId
-    ? kelasList.filter((k) => k.tahunPelajaranId === data.tahunPelajaranId)
-    : kelasList;
+  const kelasOptions = [...kelasList].sort((a, b) => {
+    const aSame = data?.tahunPelajaranId && a.tahunPelajaranId === data.tahunPelajaranId ? 0 : 1;
+    const bSame = data?.tahunPelajaranId && b.tahunPelajaranId === data.tahunPelajaranId ? 0 : 1;
+    if (aSame !== bSame) return aSame - bSame;
+    return String(a.nama || '').localeCompare(String(b.nama || ''), 'id', { sensitivity: 'base' });
+  });
+
+  const kelasLabel = (k) => {
+    const bedaTp = data?.tahunPelajaranId && k.tahunPelajaranId !== data.tahunPelajaranId;
+    const tpNama = k.tahunPelajaran?.nama;
+    return bedaTp && tpNama ? `${k.nama} — ${tpNama}` : k.nama;
+  };
 
   const runAction = async (fn) => {
     setBusy(true);
@@ -371,6 +381,34 @@ const SkKbmDetailScreen = () => {
   const isLocked = !SK_KBM_EDITABLE.includes(data.status);
   const editable = data.canEdit;
 
+  const teacherSummary = data.teacherSummary || [];
+  const classSummary = data.classSummary || [];
+  const subjectSummary = data.subjectSummary || [];
+  const assignmentSummary = data.assignmentSummary || [];
+  const totalHours = data.recap?.totalHours ?? items.reduce((sum, it) => sum + (it.teachingHours || 0), 0);
+  const mengajarHours = data.recap?.mengajarHours ?? items
+    .filter((it) => String(it.assignmentType || 'Mengajar').toLowerCase() === 'mengajar')
+    .reduce((sum, it) => sum + (it.teachingHours || 0), 0);
+  const recap = {
+    totalItems: data.recap?.totalItems ?? items.length,
+    totalHours,
+    mengajarHours,
+    nonTeachingHours: data.recap?.nonTeachingHours ?? (totalHours - mengajarHours),
+    teacherCount: data.recap?.teacherCount ?? teacherSummary.length,
+    classCount: data.recap?.classCount ?? classSummary.length,
+    subjectCount: data.recap?.subjectCount ?? subjectSummary.length
+  };
+
+  const kelasTpSk = data.tahunPelajaranId
+    ? kelasList.filter((k) => k.tahunPelajaranId === data.tahunPelajaranId)
+    : kelasList;
+  const assignedClassIds = new Set(classSummary.map((c) => c.rombelId).filter((v) => v != null));
+  const assignedClassNames = new Set(classSummary.map((c) => c.nama));
+  const unassignedClasses = kelasTpSk.filter((k) => !(assignedClassIds.has(k.id) || assignedClassNames.has(k.nama)));
+  const assignedTeacherIds = new Set(teacherSummary.map((t) => t.teacherId).filter((v) => v != null));
+  const assignedTeacherNames = new Set(teacherSummary.map((t) => t.nama));
+  const unassignedTeachers = guruList.filter((g) => !(assignedTeacherIds.has(g.id) || assignedTeacherNames.has(g.nama)));
+
   const tabButton = (key, label) => (
     <button
       type="button"
@@ -535,17 +573,18 @@ const SkKbmDetailScreen = () => {
       <div className="card" style={{ padding: '0 1rem' }}>
         <div style={{ display: 'flex', gap: '0.25rem', borderBottom: '1px solid var(--border-color)', marginBottom: '1rem', flexWrap: 'wrap' }}>
           {tabButton('items', `Rincian Penugasan (${items.length})`)}
+          {tabButton('recap', 'Rekap & Ringkasan')}
           {tabButton('preview', 'Pratinjau Dokumen')}
           {tabButton('history', 'Riwayat & Log')}
         </div>
 
         {tab === 'items' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', paddingBottom: '1.25rem' }}>
-            {data.teacherSummary?.length > 0 && (
+            {teacherSummary.length > 0 && (
               <div>
                 <h3 style={sectionTitleStyle}>Total Jam per Guru</h3>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.6rem' }}>
-                  {data.teacherSummary.map((t) => (
+                  {teacherSummary.map((t) => (
                     <div key={t.teacherId ?? t.nama} style={{
                       padding: '0.6rem 0.75rem', borderRadius: 'var(--radius-md)',
                       border: `1px solid ${t.exceeds ? 'var(--warning)' : 'var(--border-color)'}`,
@@ -555,6 +594,26 @@ const SkKbmDetailScreen = () => {
                       <div style={{ fontSize: '0.78rem', color: t.exceeds ? 'var(--warning)' : 'var(--text-muted)' }}>
                         {t.nip ? `NIP. ${t.nip} · ` : ''}<b>{t.totalHours} JP</b>
                         {t.exceeds ? ` (batas ${data.maxTeachingHours} JP)` : ''}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {classSummary.length > 0 && (
+              <div>
+                <h3 style={sectionTitleStyle}>Total Jam per Kelas</h3>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '0.6rem' }}>
+                  {classSummary.map((c) => (
+                    <div key={c.rombelId ?? c.nama} style={{
+                      padding: '0.6rem 0.75rem', borderRadius: 'var(--radius-md)',
+                      border: '1px solid var(--border-color)',
+                      backgroundColor: 'var(--surface-color)'
+                    }}>
+                      <div style={{ fontWeight: '600', fontSize: '0.875rem' }}>{c.nama}</div>
+                      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                        <b>{c.totalHours} JP</b> · {c.subjectCount} mapel · {c.teacherCount} guru
                       </div>
                     </div>
                   ))}
@@ -587,7 +646,7 @@ const SkKbmDetailScreen = () => {
                   {renderField('Rombel / Kelas', (
                     <select className="input" required value={addForm.rombelId} onChange={(e) => setAddForm({ ...addForm, rombelId: e.target.value })}>
                       <option value="">Pilih kelas</option>
-                      {kelasOptions.map((k) => <option key={k.id} value={k.id}>{k.nama}</option>)}
+                      {kelasOptions.map((k) => <option key={k.id} value={k.id}>{kelasLabel(k)}</option>)}
                     </select>
                   ))}
                   {renderField('Jumlah Jam', (
@@ -645,14 +704,20 @@ const SkKbmDetailScreen = () => {
                     </div>
                     <div>
                       <div style={labelStyle}>Rombel / Kelas (pilih satu atau lebih)</div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-                        {kelasOptions.map((k) => (
-                          <label key={k.id} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.6rem', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', fontSize: '0.8rem', cursor: 'pointer' }}>
-                            <input type="checkbox" checked={bulkForm.rombelIds.includes(k.id)} onChange={() => setBulkForm({ ...bulkForm, rombelIds: toggleId(bulkForm.rombelIds, k.id) })} />
-                            {k.nama}
-                          </label>
-                        ))}
-                      </div>
+                      {kelasOptions.length === 0 ? (
+                        <div style={{ fontSize: '0.8rem', color: 'var(--warning)' }}>
+                          Belum ada data kelas. Tambahkan kelas di menu Data Kelas terlebih dahulu.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                          {kelasOptions.map((k) => (
+                            <label key={k.id} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.35rem 0.6rem', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', fontSize: '0.8rem', cursor: 'pointer' }}>
+                              <input type="checkbox" checked={bulkForm.rombelIds.includes(k.id)} onChange={() => setBulkForm({ ...bulkForm, rombelIds: toggleId(bulkForm.rombelIds, k.id) })} />
+                              {kelasLabel(k)}
+                            </label>
+                          ))}
+                        </div>
+                      )}
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                       <button type="submit" className="btn btn-primary" disabled={itemBusy}>
@@ -706,7 +771,7 @@ const SkKbmDetailScreen = () => {
                             </td>
                             <td style={{ padding: '0.5rem' }}>
                               <select className="input" value={editingItem.rombelId} onChange={(e) => setEditingItem({ ...editingItem, rombelId: e.target.value })}>
-                                {kelasOptions.map((k) => <option key={k.id} value={k.id}>{k.nama}</option>)}
+                                {kelasOptions.map((k) => <option key={k.id} value={k.id}>{kelasLabel(k)}</option>)}
                               </select>
                             </td>
                             <td style={{ padding: '0.5rem' }}>
@@ -761,6 +826,183 @@ const SkKbmDetailScreen = () => {
                 </div>
               )}
             </div>
+          </div>
+        )}
+
+        {tab === 'recap' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem', paddingBottom: '1.25rem' }}>
+            {items.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.875rem' }}>
+                Belum ada item penugasan untuk direkap.
+              </div>
+            ) : (
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '0.75rem' }}>
+                  {[
+                    { label: 'Total Penugasan', value: recap.totalItems, sub: 'item' },
+                    { label: 'Total Jam', value: `${recap.totalHours} JP`, sub: `Mengajar ${recap.mengajarHours} JP · Non-mengajar ${recap.nonTeachingHours} JP` },
+                    { label: 'Guru Mengajar', value: recap.teacherCount, sub: 'guru terlibat' },
+                    { label: 'Kelas', value: recap.classCount, sub: 'kelas terlibat' },
+                    { label: 'Mata Pelajaran', value: recap.subjectCount, sub: 'mapel terlibat' }
+                  ].map((s) => (
+                    <div key={s.label} className="card" style={{ padding: '0.9rem 1rem' }}>
+                      <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '500' }}>{s.label}</div>
+                      <div style={{ fontSize: '1.35rem', fontWeight: '700', color: 'var(--text-main)', margin: '0.15rem 0' }}>{s.value}</div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{s.sub}</div>
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <h3 style={sectionTitleStyle}>Rekap Jumlah Jam per Kelas</h3>
+                  <div style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.83rem', textAlign: 'left' }}>
+                      <thead>
+                        <tr style={{ backgroundColor: 'var(--surface-hover)', borderBottom: '1px solid var(--border-color)' }}>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Kelas</th>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Mapel</th>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Guru Pengajar</th>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Total JP</th>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Rincian Mapel (JP)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {classSummary.map((c) => (
+                          <tr key={c.rombelId ?? c.nama} style={{ borderBottom: '1px solid var(--border-color)', verticalAlign: 'top' }}>
+                            <td style={{ padding: '0.6rem 0.75rem', fontWeight: '600' }}>{c.nama}</td>
+                            <td style={{ padding: '0.6rem 0.75rem' }}>
+                              {c.subjectCount}
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                {c.subjects.map((s) => s.nama).join(', ')}
+                              </div>
+                            </td>
+                            <td style={{ padding: '0.6rem 0.75rem' }}>
+                              {c.teacherCount}
+                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                {c.teachers.map((t) => t.nama).join(', ')}
+                              </div>
+                            </td>
+                            <td style={{ padding: '0.6rem 0.75rem', fontWeight: '600' }}>{c.totalHours} JP</td>
+                            <td style={{ padding: '0.6rem 0.75rem', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                              {c.subjects.map((s) => `${s.nama}: ${s.totalHours} JP`).join(' · ')}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 style={sectionTitleStyle}>Rekap Beban Mengajar Guru</h3>
+                  <div style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.83rem', textAlign: 'left' }}>
+                      <thead>
+                        <tr style={{ backgroundColor: 'var(--surface-hover)', borderBottom: '1px solid var(--border-color)' }}>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Guru</th>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Mapel</th>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Kelas</th>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Jumlah Penugasan</th>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Total JP</th>
+                          <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {teacherSummary.map((t) => {
+                          const mapelSet = new Set((t.items || []).map((i) => i.subject).filter(Boolean));
+                          const kelasSet = new Set((t.items || []).map((i) => i.rombel).filter(Boolean));
+                          return (
+                            <tr key={t.teacherId ?? t.nama} style={{ borderBottom: '1px solid var(--border-color)', verticalAlign: 'top', backgroundColor: t.exceeds ? 'rgba(245, 158, 11, 0.06)' : 'transparent' }}>
+                              <td style={{ padding: '0.6rem 0.75rem' }}>
+                                <div style={{ fontWeight: '600' }}>{t.nama}</div>
+                                {t.nip && <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>NIP. {t.nip}</div>}
+                              </td>
+                              <td style={{ padding: '0.6rem 0.75rem' }}>{mapelSet.size}</td>
+                              <td style={{ padding: '0.6rem 0.75rem' }}>{kelasSet.size}</td>
+                              <td style={{ padding: '0.6rem 0.75rem' }}>{(t.items || []).length}</td>
+                              <td style={{ padding: '0.6rem 0.75rem', fontWeight: '600' }}>{t.totalHours} JP</td>
+                              <td style={{ padding: '0.6rem 0.75rem', color: t.exceeds ? 'var(--warning)' : 'var(--success)' }}>
+                                {t.exceeds ? `Melebihi batas ${data.maxTeachingHours} JP` : 'Normal'}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1rem' }}>
+                  <div>
+                    <h3 style={sectionTitleStyle}>Rekap per Mata Pelajaran</h3>
+                    <div style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.83rem', textAlign: 'left' }}>
+                        <thead>
+                          <tr style={{ backgroundColor: 'var(--surface-hover)', borderBottom: '1px solid var(--border-color)' }}>
+                            <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Mapel</th>
+                            <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Guru</th>
+                            <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Kelas</th>
+                            <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Total JP</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {subjectSummary.map((m) => (
+                            <tr key={m.subjectId ?? m.nama} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                              <td style={{ padding: '0.6rem 0.75rem', fontWeight: '500' }}>{m.nama}</td>
+                              <td style={{ padding: '0.6rem 0.75rem' }}>{m.teacherCount}</td>
+                              <td style={{ padding: '0.6rem 0.75rem' }}>{m.classCount}</td>
+                              <td style={{ padding: '0.6rem 0.75rem', fontWeight: '600' }}>{m.totalHours} JP</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                  <div>
+                    <h3 style={sectionTitleStyle}>Rekap per Jenis Penugasan</h3>
+                    <div style={{ overflowX: 'auto', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.83rem', textAlign: 'left' }}>
+                        <thead>
+                          <tr style={{ backgroundColor: 'var(--surface-hover)', borderBottom: '1px solid var(--border-color)' }}>
+                            <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Jenis</th>
+                            <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Jumlah Item</th>
+                            <th style={{ padding: '0.6rem 0.75rem', color: 'var(--text-muted)' }}>Total JP</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {assignmentSummary.map((a) => (
+                            <tr key={a.type} style={{ borderBottom: '1px solid var(--border-color)' }}>
+                              <td style={{ padding: '0.6rem 0.75rem', fontWeight: '500' }}>{a.type}</td>
+                              <td style={{ padding: '0.6rem 0.75rem' }}>{a.count}</td>
+                              <td style={{ padding: '0.6rem 0.75rem', fontWeight: '600' }}>{a.totalHours} JP</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+
+                {(data.warnings?.length > 0 || unassignedClasses.length > 0 || unassignedTeachers.length > 0) && (
+                  <div className="card" style={{ padding: '1rem', borderColor: 'var(--warning)', backgroundColor: 'rgba(245, 158, 11, 0.06)' }}>
+                    <h3 style={{ ...sectionTitleStyle, display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.5rem' }}>
+                      <AlertTriangle size={17} style={{ color: 'var(--warning)' }} /> Perlu Diperhatikan
+                    </h3>
+                    <ul style={{ margin: '0 0 0 1.1rem', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.83rem' }}>
+                      {(data.warnings || []).map((w, idx) => (
+                        <li key={`w-${idx}`}>{w}</li>
+                      ))}
+                      {unassignedClasses.length > 0 && (
+                        <li>Kelas pada tahun pelajaran ini belum memiliki penugasan: {unassignedClasses.map((k) => k.nama).join(', ')}</li>
+                      )}
+                      {unassignedTeachers.length > 0 && (
+                        <li>Guru/staf belum memiliki penugasan di SK ini: {unassignedTeachers.map((g) => g.nama).join(', ')}</li>
+                      )}
+                    </ul>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
 

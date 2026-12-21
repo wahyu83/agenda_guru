@@ -172,6 +172,17 @@ const SkKbmDocument = ({ doc, isFinal }) => {
         </div>
       )}
 
+      {doc.classSummary && doc.classSummary.length > 0 && (
+        <div style={{ marginBottom: '10px' }}>
+          <div style={{ fontWeight: 'bold', marginBottom: '2px' }}>Rekap Jumlah Jam per Kelas:</div>
+          {doc.classSummary.map((c, idx) => (
+            <div key={idx} style={{ fontSize: '11px' }}>
+              - {c.nama}: {c.totalHours} JP ({c.subjectCount} mapel, {c.teacherCount} guru)
+            </div>
+          ))}
+        </div>
+      )}
+
       {doc.notes && (
         <div style={{ marginBottom: '10px' }}>
           <div style={{ fontWeight: 'bold' }}>Catatan:</div>

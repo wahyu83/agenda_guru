@@ -245,6 +245,19 @@ function buildPdfBuffer(data) {
         });
       }
 
+      const classSummary = data.classSummary || [];
+      if (classSummary.length) {
+        doc.moveDown(0.8);
+        ensureSpace(30);
+        doc.font('Helvetica-Bold').fontSize(bodySize).text('Rekap Jumlah Jam per Kelas:', left, doc.y);
+        doc.moveDown(0.2);
+        doc.font('Helvetica').fontSize(9);
+        classSummary.forEach((c) => {
+          ensureSpace(14);
+          doc.text(`- ${c.nama}: ${c.totalHours} JP (${c.subjectCount || 0} mapel, ${c.teacherCount || 0} guru)`, left + 10, doc.y, { width: contentWidth - 10 });
+        });
+      }
+
       if (data.notes) {
         doc.moveDown(0.6);
         ensureSpace(24);
